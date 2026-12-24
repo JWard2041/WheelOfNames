@@ -73,7 +73,8 @@ test('clicking Spin repeatedly runs one spin, and the list is locked meanwhile',
   await expect(app.locator('#winner')).toBeVisible();
   await app.click('#winner-keep');
   await expect(app.locator('#winners-badge')).toHaveText('1');
-  expect(await app.locator('#panel').evaluate((p) => p.inert)).toBe(false);
+  // The browser reports the card closed a moment after it closes, so wait for it.
+  await expect(app.locator('#panel')).toHaveJSProperty('inert', false);
 });
 
 test('resizing in the middle of a spin still ends on the right name', async ({ app }) => {
