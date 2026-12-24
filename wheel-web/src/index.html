@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel of Names</title>
+<!-- The page can talk to Google and nowhere else (localhost is for the tests). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src https://script.google.com https://*.googleusercontent.com https://docs.google.com http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffd84e' d='M16 16V2a14 14 0 0 1 12 7z'/%3E%3Cpath fill='%23ff8200' d='M16 16l12-7a14 14 0 0 1 0 14z'/%3E%3Cpath fill='%23ff5e27' d='M16 16l12 7a14 14 0 0 1-12 7z'/%3E%3Cpath fill='%232f9fdb' d='M16 16v14A14 14 0 0 1 4 23z'/%3E%3Cpath fill='%2349dffa' d='M16 16L4 23A14 14 0 0 1 4 9z'/%3E%3Cpath fill='%23f5e5ae' d='M16 16L4 9a14 14 0 0 1 12-7z'/%3E%3C/svg%3E">
+<!-- build:css -->
+</head>
+<body>
+
+<main class="stage" id="stage">
+  <svg class="waves" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="#124a72" d="M0 0H1600V640C1470 660 1400 560 1290 500S1090 470 960 380 800 170 640 130 380 150 250 80 120 20 60 0Z"/>
+    <path fill="#165a88" d="M420 0H1600V430C1500 440 1440 370 1350 320S1160 300 1060 220 900 90 760 70 520 60 420 0Z"/>
+    <path fill="#1b6a9d" d="M900 0H1600V220C1530 225 1490 180 1420 150S1270 140 1190 90 1010 50 900 0Z"/>
+    <path fill="#0c3352" d="M0 480C110 470 170 560 280 610S480 620 590 700 760 850 900 900H0Z"/>
+  </svg>
+
+  <div class="floor" id="floor">
+    <div class="wheel" id="wheel">
+      <div class="disc" id="disc">
+        <canvas class="face" id="face" role="img" aria-label="Wheel of names"></canvas>
+        <canvas class="smear" id="smear" aria-hidden="true"></canvas>
+      </div>
+      <button class="hub" id="spin" type="button">Spin</button>
+    </div>
+    <div class="side">
+      <h1 id="heading"></h1>
+      <div class="reel" id="reel" aria-hidden="true">
+        <canvas id="rows"></canvas>
+        <div class="sign" id="sign"><div class="sign-face"><span id="current"></span></div></div>
+      </div>
+      <p class="tally" id="tally"></p>
+    </div>
+  </div>
+
+  <section class="empty" id="empty" hidden>
+    <h2 aria-level="1">Put some names on the wheel</h2>
+    <p>Pull them from your Google Sheet, or paste a list.</p>
+    <div class="row">
+      <button type="button" class="primary" id="empty-sheet">Use a Google Sheet</button>
+      <button type="button" class="on-dark" id="empty-paste">Paste a list</button>
+      <button type="button" class="on-dark" id="empty-sample">Try 300 sample names</button>
+    </div>
+  </section>
+
+  <div class="tools">
+    <button type="button" class="on-dark" id="mute" title="Shortcut: M"></button>
+    <button type="button" class="on-dark" id="present" title="Shortcut: F">Full screen</button>
+  </div>
+</main>
+
+<aside class="panel" id="panel" aria-label="Names and settings">
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-names" aria-controls="view-names">Names <span id="names-badge"></span></button>
+    <button type="button" role="tab" id="tab-winners" aria-controls="view-winners">Winners <span id="winners-badge"></span></button>
+    <button type="button" role="tab" id="tab-settings" aria-controls="view-settings">Settings</button>
+  </div>
+
+  <div class="view" role="tabpanel" id="view-names" aria-labelledby="tab-names">
+    <form class="sheet" id="sheet-form" autocomplete="off">
+      <h2>Google Sheet</h2>
+      <div class="row">
+        <label class="grow">Date <input type="date" id="date"></label>
+        <button class="primary" id="load">Get names</button>
+      </div>
+      <label class="check"><input type="checkbox" id="all-dates"> All dates</label>
+      <label class="check"><input type="checkbox" id="auto-check"> Check for new names every 30 seconds</label>
+      <p class="status" id="sheet-status" role="status"></p>
+      <details id="link-details">
+        <summary>Sheet link</summary>
+        <label>Apps Script link (ends in /exec) or Google Sheet link
+          <input type="text" id="link" inputmode="url" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <p class="hint">Use an Apps Script link if the sheet holds phone numbers or emails. A plain sheet link only works if anyone with the link can open the whole sheet.</p>
+        <div id="columns" hidden>
+          <label>Name column <select id="col-name"></select></label>
+          <label>Date column <select id="col-date"></select></label>
+          <label>Only rows marked “yes” in <select id="col-eligible"></select></label>
+        </div>
+      </details>
+    </form>
+
+    <div class="names-head">
+      <form class="row" id="add-form" autocomplete="off">
+        <input class="grow" type="text" id="add" placeholder="Add a name" aria-label="Add a name" maxlength="80">
+        <button>Add</button>
+        <button type="button" id="open-paste">Paste a list</button>
+      </form>
+      <p class="notice" id="notice" role="status" hidden><span></span> <button type="button" class="link"></button></p>
+      <p class="notice" id="duplicates" hidden><span></span> <button type="button" class="link">Keep one of each</button></p>
+      <input type="search" id="search" placeholder="Find a name" aria-label="Find a name">
+    </div>
+    <ul class="list" id="list"></ul>
+    <div class="row foot" id="list-actions">
+      <button type="button" id="shuffle">Shuffle</button>
+      <button type="button" id="sort">Sort A–Z</button>
+      <button type="button" id="clear">Clear names</button>
+    </div>
+  </div>
+
+  <div class="view" role="tabpanel" id="view-winners" aria-labelledby="tab-winners" hidden>
+    <p class="blank" id="no-winners">No one has been picked yet.</p>
+    <ol class="list" id="history"></ol>
+    <div class="row foot" id="history-actions">
+      <button type="button" id="download">Download list</button>
+      <button type="button" id="clear-history">Clear winners</button>
+    </div>
+  </div>
+
+  <div class="view settings" role="tabpanel" id="view-settings" aria-labelledby="tab-settings" hidden>
+    <label>Heading <input type="text" id="set-heading" maxlength="60"></label>
+    <label>Spin length <output id="seconds-out" for="set-seconds"></output>
+      <input type="range" id="set-seconds" min="3" max="30" step="1">
+    </label>
+    <fieldset>
+      <legend>After someone is picked</legend>
+      <label class="check"><input type="radio" name="after" value="ask"> Ask whether to take them off</label>
+      <label class="check"><input type="radio" name="after" value="remove"> Always take them off the wheel</label>
+      <label class="check"><input type="radio" name="after" value="keep"> Always keep them on the wheel</label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="set-sound"> Sound</label>
+    <label class="check"><input type="checkbox" id="set-confetti"> Confetti</label>
+    <p class="hint">Shortcuts: Space spins, F is full screen, M is sound.</p>
+    <p class="hint">Names, winners and settings are saved in this browser only.</p>
+    <button type="button" id="reset">Erase everything saved here</button>
+  </div>
+</aside>
+
+<dialog id="winner" aria-labelledby="winner-label winner-name">
+  <div class="card" id="winner-card" tabindex="-1">
+    <p id="winner-label">Picked</p>
+    <p class="winner-name" id="winner-name"></p>
+    <div class="row" id="winner-actions">
+      <button type="button" class="solid" id="winner-remove">Take off the wheel</button>
+      <button type="button" id="winner-keep">Keep on the wheel</button>
+      <button type="button" class="solid" id="winner-close">Close</button>
+    </div>
+  </div>
+  <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+</dialog>
+
+<dialog id="paste" aria-labelledby="paste-title">
+  <form method="dialog" class="sheet-dialog" id="paste-form">
+    <h2 id="paste-title">Paste a list</h2>
+    <label>One name per line, or cells copied from a spreadsheet
+      <textarea id="paste-text" rows="12" spellcheck="false"></textarea>
+    </label>
+    <label class="file">Or choose a .csv or .txt file <input type="file" id="paste-file" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+    <p class="status" id="paste-count" role="status"></p>
+    <div class="row">
+      <button type="button" class="primary" id="paste-add">Add to the wheel</button>
+      <button type="button" id="paste-replace">Replace everyone</button>
+      <button type="button" id="paste-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- build:js -->
+</body>
+</html>
