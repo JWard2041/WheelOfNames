@@ -93,7 +93,7 @@ test('problems are explained and leave the wheel as it was', async ({ app, googl
   await expect(status).toContainText('Who has access');
   google.down = true;
   await app.click('#load');
-  await expect(status).toContainText('Couldn’t reach the sheet');
+  await expect(status).toContainText('Google didn’t let this page read the script');
   await expect(app.locator('#names-badge')).toHaveText('10');
   await expect(app.locator('#load')).toBeEnabled();
 });
@@ -108,16 +108,25 @@ test('a date with no responses says so and empties the wheel instead of crashing
 });
 
 test('a plain sheet link works, with a choice of columns', async ({ app }) => {
-  const rows = people(280).map((n, i) => `"12/24/2026 19:${String(i % 60).padStart(2, '0')}:00","${n}","${i % 4 ? 'Yes' : 'No'}"`);
-  await app.route('https://docs.google.com/**', (route) =>
-    route.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'text/csv', body: ['"Timestamp","Name","Play?"', ...rows].join('\n') }),
-  );
+  const rows = people(280).map((n, i) => ({ c: [{ v: `Date(2026,11,24,19,${i % 60},0)` }, { v: n }, { v: i % 4 ? 'Yes' : 'No' }] }));
+  await app.route('https://docs.google.com/**', (route) => {
+    const callback = route.request().url().match(/responseHandler:(\w+)/)[1];
+    const table = { cols: [{ label: 'Timestamp' }, { label: 'Name' }, { label: 'Play?' }], rows };
+    route.fulfill({ contentType: 'application/javascript', body: `/*O_o*/\n${callback}(${JSON.stringify({ status: 'ok', table })});` });
+  });
   await app.fill('#link', 'https://docs.google.com/spreadsheets/d/abc123/edit#gid=0');
   await app.fill('#date', '2026-12-24');
   await app.click('#load');
   await expect(app.locator('#names-badge')).toHaveText('210');
   await app.selectOption('#col-eligible', { label: 'No filter' });
   await expect(app.locator('#names-badge')).toHaveText('280');
+});
+
+test('a private sheet, which Google answers with a sign-in page, is explained', async ({ app }) => {
+  await app.route('https://docs.google.com/**', (route) => route.fulfill({ status: 401, contentType: 'text/html', body: '<html>Sign in</html>' }));
+  await app.fill('#link', 'https://docs.google.com/spreadsheets/d/abc123/edit');
+  await app.click('#load');
+  await expect(app.locator('#sheet-status')).toContainText('shared with “Anyone with the link”');
 });
 
 test('the page refuses to send anything to a site other than Google', async ({ page }) => {

@@ -8,7 +8,7 @@ and stays smooth with hundreds of names.
 
 1. Download `WheelOfNames.html` and double-click it. There is nothing to install.
 2. Open **Sheet link** on the right and paste your Apps Script link (it ends in `/exec`).
-   The link the old app uses works as it is: it's the `api_url` line in `Code/settingsScreen.py`.
+   See [Connect a spreadsheet](#connect-a-spreadsheet) to make one.
 3. Check the date (it starts on today) and choose **Get names**.
 4. Choose **Spin**, or press the space bar.
 
@@ -40,14 +40,17 @@ The link, names, winners and settings are remembered in that browser. No connect
 3. **Deploy → New deployment → Web app**. Execute as **Me**, access **Anyone**.
 4. Copy the link ending in `/exec`.
 
-You can keep the script you already have. This version fixes a few things: a blank or odd cell no
-longer makes the whole request fail, evening responses use the spreadsheet's time zone, you can ask
-for all dates at once, and you can set a password. The old app works with it too.
+The script from the old app works too, as long as its access is **Anyone**. This version fixes a few
+things: a blank or odd cell no longer makes the whole request fail, evening responses use the
+spreadsheet's time zone, you can ask for all dates at once, and you can set a password. The old app
+can read this one.
 
-> **Anyone with the `/exec` link can read the names.** The old link is in this repository, which is
-> public. To close it off, deploy the new script with `ACCESS_KEY` set, add `?key=your-password` to
-> the link you paste into the wheel, and archive the old deployment under **Deploy → Manage
-> deployments**.
+> **Anyone with the `/exec` link can read the names**, so keep it out of public places. The old app's
+> link is in this public repository: make a **new** deployment for the wheel instead of reopening that
+> one. For extra safety set `ACCESS_KEY` in the script and add `?key=your-password` to the link you
+> paste into the wheel.
+
+If the wheel says Google didn't let it read the script, the access setting is almost always the cause.
 
 **Plain sheet link.** Paste the address of a sheet shared with "Anyone with the link". The date, name
 and yes/no columns are worked out for you and can be changed. Everyone with that link can read the
@@ -74,6 +77,9 @@ npm run bench                     # frames per second by list size
 | `src/main.js` | Connects the page to the logic |
 | `tests/unit/` | Logic tests, including the Apps Script run against a fake spreadsheet |
 | `tests/e2e/` | The built page in a real browser, with a stand-in for Google |
+
+The tests never contact Google. After changing `src/core/sheet.js` or `src/ui/google-table.js`, also try
+a real sheet with `WheelOfNames.html` opened from disk: Google treats that differently from a web server.
 
 The wheel is painted once and then only rotated, so each frame costs the same for 10 names as for
 2,000. The page's security policy lets it contact Google and nothing else.

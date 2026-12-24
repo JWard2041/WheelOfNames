@@ -6,6 +6,7 @@ import { SheetError, fetchNames, parseSource } from './core/sheet.js';
 import { planSpin } from './core/spin.js';
 import { namesFromTable, namesFromText, parseTable } from './core/table.js';
 import { throwConfetti } from './ui/confetti.js';
+import { loadGoogleTable } from './ui/google-table.js';
 import { Sounds } from './ui/sounds.js';
 import { Stage } from './ui/stage.js';
 import { erase, load, save } from './ui/store.js';
@@ -376,7 +377,7 @@ async function getNames({ quiet = false } = {}) {
     sheetStatus('Asking Google. This can take a few seconds.');
   }
   try {
-    const result = await fetchNames(source, { date, columns: state.columns, signal: controller.signal });
+    const result = await fetchNames(source, { date, columns: state.columns, signal: controller.signal, loadTable: loadGoogleTable });
     if (controller.signal.aborted) return;
     const details = { key: `${source.url}|${date ?? 'all'}|${JSON.stringify(state.columns)}`, date };
     if (busy) held = { result, request: details };

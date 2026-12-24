@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SheetError, fetchNames, parseSource, requestUrl } from '../../src/core/sheet.js';
+import { SheetError, fetchNames, parseSource, rowsFromGoogleTable, scriptUrl } from '../../src/core/sheet.js';
 
 const EXEC = 'https://script.google.com/macros/s/AKfy_abc-123/exec';
 const answer = (body, status = 200) => async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -31,9 +31,9 @@ test('wrong links say what to do instead', () => {
 });
 
 test('the request matches what the original script expects, and keeps a key', () => {
-  assert.equal(requestUrl(script, '2025-01-02'), `${EXEC}?date=2025-01-02`);
-  assert.equal(requestUrl(script, null), EXEC);
-  assert.equal(requestUrl(parseSource(`${EXEC}?key=pw`), '2025-01-02'), `${EXEC}?key=pw&date=2025-01-02`);
+  assert.equal(scriptUrl(script, '2025-01-02'), `${EXEC}?date=2025-01-02`);
+  assert.equal(scriptUrl(script, null), EXEC);
+  assert.equal(scriptUrl(parseSource(`${EXEC}?key=pw`), '2025-01-02'), `${EXEC}?key=pw&date=2025-01-02`);
 });
 
 test('reads the script’s list, dropping blanks', async () => {
@@ -49,7 +49,7 @@ test('failures are explained and never turned into names', async () => {
   await failsWith(fetchNames(script, { fetchImpl: answer('', 404) }), /can’t find/);
   await failsWith(fetchNames(script, { fetchImpl: answer('', 429) }), /limiting/);
   await failsWith(fetchNames(script, { fetchImpl: answer('', 503) }), /503/);
-  await failsWith(fetchNames(script, { fetchImpl: async () => { throw new TypeError('Failed to fetch'); } }), /internet connection/);
+  await failsWith(fetchNames(script, { fetchImpl: async () => { throw new TypeError('Failed to fetch'); } }), /set to Anyone/);
   const hang = (_, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
   // The timer behind AbortSignal.timeout doesn't keep Node running by itself.
   const alive = setInterval(() => {}, 10);
@@ -57,12 +57,32 @@ test('failures are explained and never turned into names', async () => {
   clearInterval(alive);
 });
 
-test('reads a plain sheet link as CSV', async () => {
-  const csv = '"Timestamp","Name","Play?"\n"12/24/2026 19:00:00","Lee, Ann","Yes"\n"12/24/2026 19:01:00","Bo","No"\n"12/17/2026 19:01:00","Cy","Yes"\n';
+const reply = (cols, rows) => ({ status: 'ok', table: { cols: cols.map((label) => ({ label })), rows: rows.map((r) => ({ c: r.map((v) => (v === null ? null : { v })) })) } });
+
+test('reads a plain sheet link, using exact dates', async () => {
   const source = parseSource('https://docs.google.com/spreadsheets/d/abc/edit#gid=5');
+  const data = reply(['Timestamp', 'Name', 'Play?', '', ''], [
+    ['Date(2026,11,24,19,0,0)', 'Lee, Ann', 'Yes', null, null],
+    ['Date(2026,11,24,19,1,0)', 'Bo', 'No', null, null],
+    ['Date(2026,11,17,19,1,0)', 'Cy', 'Yes', null, null],
+    [null, null, null, null, null],
+  ]);
   let asked;
-  const result = await fetchNames(source, { date: '2026-12-24', fetchImpl: async (url) => { asked = url; return new Response(csv); } });
-  assert.equal(asked, 'https://docs.google.com/spreadsheets/d/abc/gviz/tq?tqx=out:csv&headers=1&gid=5');
+  const result = await fetchNames(source, { date: '2026-12-24', loadTable: async (urlFor) => { asked = urlFor('cb'); return data; } });
+  assert.equal(asked, 'https://docs.google.com/spreadsheets/d/abc/gviz/tq?tqx=out:json;responseHandler:cb&headers=1&gid=5');
   assert.deepEqual(result.names, ['Lee, Ann']);
-  await failsWith(fetchNames(source, { fetchImpl: answer('<html>Sign in</html>') }), /private/);
+  assert.deepEqual(result.headers, ['Timestamp', 'Name', 'Play?']);
+});
+
+test('a sheet with no header row keeps its first name, and tick boxes count as yes or no', () => {
+  assert.deepEqual(rowsFromGoogleTable(reply(['Ann'], [['Bo']]).table), [['Ann'], ['Bo']]);
+  assert.deepEqual(rowsFromGoogleTable(reply(['Name', 'Play?'], [['Ann', true], ['Bo', false]]).table), [['Name', 'Play?'], ['Ann', 'true'], ['Bo', 'false']]);
+});
+
+test('sheet problems are explained', async () => {
+  const source = parseSource('https://docs.google.com/spreadsheets/d/abc/edit');
+  const error = (reason) => async () => ({ status: 'error', errors: [{ reason, message: 'Nope' }] });
+  await failsWith(fetchNames(source, { loadTable: error('access_denied') }), /private/);
+  await failsWith(fetchNames(source, { loadTable: error('invalid_query') }), /Nope/);
+  await failsWith(fetchNames(source, { loadTable: async () => { throw new TypeError('x'); } }), /shared with/);
 });
